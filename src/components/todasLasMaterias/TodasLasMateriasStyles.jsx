@@ -25,21 +25,38 @@ export default function TodasLasMateriasStyles() {
 
         .certificado-header {
           display: flex;
-          justify-content: flex-end;
+          align-items: center;
+          justify-content: space-between;
+          gap: 0.3in;
           border-bottom: 2px solid #1c3f6e;
-          padding-bottom: 0.1in;
-          margin-bottom: 0.16in;
+          padding-bottom: 0.12in;
+          margin-bottom: 0.18in;
+        }
+
+        .certificado-logo {
+          display: block;
+          height: 0.68in;
+          width: auto;
+          object-fit: contain;
         }
 
         .certificado-header-right {
           text-align: right;
+          line-height: 1.35;
+        }
+
+        .certificado-header-doc {
+          font-size: 11pt;
+          font-weight: 700;
+          color: #1c3f6e;
+          text-transform: uppercase;
+          letter-spacing: 0.6px;
         }
 
         .certificado-header-title {
           font-size: 9pt;
           font-weight: 700;
-          color: #1c3f6e;
-          letter-spacing: 0.3px;
+          color: #111;
         }
 
         .certificado-header-sub {
@@ -88,6 +105,11 @@ export default function TodasLasMateriasStyles() {
           font-weight: 400;
         }
 
+        .certificado-info-value-alerta {
+          color: #b91c1c;
+          font-weight: 700;
+        }
+
         .certificado-table {
           width: 100%;
           border-collapse: collapse;
@@ -130,6 +152,56 @@ export default function TodasLasMateriasStyles() {
         .certificado-cuatrimestre-blanco td,
         .certificado-cuatrimestre-blanco.certificado-cuatrimestre-header td {
           background: #fff;
+        }
+
+        .certificado-table td.certificado-periodo {
+          font-weight: 700;
+          color: #1c3f6e;
+          vertical-align: middle;
+          border-color: #b9c7da;
+        }
+
+        .certificado-ciclo {
+          white-space: nowrap;
+        }
+
+        .certificado-ciclo-detalle {
+          font-size: 6.5pt;
+          color: #555;
+          font-style: normal;
+        }
+
+        .certificado-fila-extra td:not(.certificado-periodo) {
+          font-style: italic;
+        }
+
+        .certificado-calif-reprobada {
+          color: #b91c1c;
+          font-weight: 700;
+        }
+
+        .certificado-obs {
+          font-weight: 600;
+          font-style: normal;
+        }
+
+        .certificado-obs-ok {
+          color: #166534;
+        }
+
+        .certificado-obs-error {
+          color: #b91c1c;
+        }
+
+        .certificado-obs-neutral {
+          color: #475569;
+        }
+
+        .certificado-extra-nota {
+          margin-top: 0.06in;
+          font-size: 7pt;
+          color: #555;
+          font-style: italic;
         }
 
         .certificado-empty {

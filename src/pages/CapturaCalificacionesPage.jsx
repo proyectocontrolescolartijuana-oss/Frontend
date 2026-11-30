@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
+  CalendarClock,
   ClipboardCheck,
+  Lock,
   RefreshCw,
   Save,
   Users,
@@ -19,6 +21,33 @@ const getCellKey = (idCarga, idParcial) => `${idCarga}-${idParcial}`;
 
 const getLlaveDesglose = (grupoMateriaId, idParcial) =>
   `${grupoMateriaId}-${idParcial}`;
+
+// Estado del plazo de captura de cada parcial, que manda el backend.
+const getVentanas = (captura) =>
+  Array.isArray(captura?.ventanas) ? captura.ventanas : [];
+
+const getVentanaPorParcial = (captura) => {
+  const mapa = new Map();
+  getVentanas(captura).forEach((ventana) => mapa.set(ventana.id_parcial, ventana));
+
+  return mapa;
+};
+
+// Control Escolar y Admin pueden capturar aunque el plazo haya cerrado.
+const parcialBloqueado = (captura, idParcial) => {
+  if (captura?.puede_capturar_fuera_de_plazo) return false;
+
+  const ventana = getVentanaPorParcial(captura).get(idParcial);
+
+  return Boolean(ventana) && ventana.estado !== "ABIERTA";
+};
+
+const ESTILO_VENTANA = {
+  ABIERTA: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  CERRADA: "border-red-200 bg-red-50 text-red-800",
+  POR_ABRIR: "border-amber-200 bg-amber-50 text-amber-800",
+  SIN_VENTANA: "border-slate-200 bg-slate-50 text-slate-700",
+};
 
 const obtenerMensajeError = (error) => {
   const detail = error.response?.data?.detail;
@@ -329,8 +358,19 @@ export default function CapturaCalificacionesPage() {
       return;
     }
 
+    const parcialesEditables = captura.parciales.filter(
+      (parcial) => !parcialBloqueado(captura, parcial.id_parcial),
+    );
+
+    if (parcialesEditables.length === 0) {
+      setError(
+        "El plazo de captura está cerrado. Para cualquier corrección acude a Control Escolar.",
+      );
+      return;
+    }
+
     const calificaciones = captura.alumnos.flatMap((alumno) =>
-      captura.parciales.map((parcial) => {
+      parcialesEditables.map((parcial) => {
         const value =
           formValues[getCellKey(alumno.id_carga, parcial.id_parcial)];
         const valueLimpio = String(value).trim();
@@ -535,6 +575,35 @@ export default function CapturaCalificacionesPage() {
                 </div>
               </div>
 
+              {getVentanas(captura).length > 0 && (
+                <div className="space-y-2">
+                  {getVentanas(captura).map((ventana) => (
+                    <div
+                      key={ventana.id_parcial}
+                      className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-sm font-medium ${
+                        ESTILO_VENTANA[ventana.estado] ||
+                        ESTILO_VENTANA.SIN_VENTANA
+                      }`}
+                    >
+                      {ventana.estado === "ABIERTA" ? (
+                        <CalendarClock size={18} className="mt-0.5 shrink-0" />
+                      ) : (
+                        <Lock size={18} className="mt-0.5 shrink-0" />
+                      )}
+                      <span>{ventana.mensaje}</span>
+                    </div>
+                  ))}
+
+                  {captura.puede_capturar_fuera_de_plazo && (
+                    <p className="text-xs font-medium text-slate-500">
+                      Puedes capturar fuera de plazo porque tienes permisos de
+                      Control Escolar. Cada cambio queda registrado con tu
+                      nombre y la fecha.
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                 <div className="flex flex-col gap-4 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
                   <div>
@@ -618,7 +687,10 @@ export default function CapturaCalificacionesPage() {
                               key={parcial.id_parcial}
                               className="px-5 py-4 text-center text-sm font-semibold text-slate-600"
                             >
-                              <span className="block whitespace-nowrap">
+                              <span className="flex items-center justify-center gap-1 whitespace-nowrap">
+                                {parcialBloqueado(captura, parcial.id_parcial) && (
+                                  <Lock size={13} className="text-slate-400" />
+                                )}
                                 {parcial.nombre}
                               </span>
                               {!evaluacionUnica && (
@@ -692,6 +764,17 @@ export default function CapturaCalificacionesPage() {
                                     min="0"
                                     max="100"
                                     step="1"
+                                    disabled={parcialBloqueado(
+                                      captura,
+                                      parcial.id_parcial,
+                                    )}
+                                    title={
+                                      parcialBloqueado(captura, parcial.id_parcial)
+                                        ? getVentanaPorParcial(captura).get(
+                                            parcial.id_parcial,
+                                          )?.mensaje
+                                        : undefined
+                                    }
                                     value={formValues[key] ?? ""}
                                     readOnly={soloLectura}
                                     onChange={(event) => {
@@ -740,7 +823,7 @@ export default function CapturaCalificacionesPage() {
                                       alumno,
                                       "alumno",
                                     )}`}
-                                    className={`h-10 w-24 rounded-md border px-3 text-center text-sm font-semibold outline-none transition ${
+                                    className={`h-10 w-24 rounded-md border px-3 text-center text-sm font-semibold outline-none transition disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 ${
                                       soloLectura
                                         ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500"
                                         : "border-slate-300 text-slate-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"

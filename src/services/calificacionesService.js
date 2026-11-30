@@ -100,3 +100,26 @@ export const obtenerCalificacionesGrupo = async (grupoId) => {
 
   return response.data;
 };
+
+export const obtenerPlazosCaptura = async () => {
+  const response = await api.get("/calificaciones/plazos-captura");
+
+  return response.data;
+};
+
+export const guardarPlazosCaptura = async (periodoId, ventanas) => {
+  const response = await api.put("/calificaciones/plazos-captura", {
+    id_periodo: periodoId,
+    ventanas,
+  });
+
+  return response.data;
+};
+
+export const obtenerBitacoraCalificaciones = async (soloFueraDePlazo = false) => {
+  const response = await api.get("/calificaciones/bitacora", {
+    params: { limite: 50, solo_fuera_de_plazo: soloFueraDePlazo },
+  });
+
+  return response.data;
+};

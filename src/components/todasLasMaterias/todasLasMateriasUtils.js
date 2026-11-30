@@ -1,16 +1,16 @@
 export const ORDINALES = [
-  "primero",
-  "segundo",
-  "tercero",
-  "cuarto",
-  "quinto",
-  "sexto",
-  "septimo",
-  "octavo",
-  "noveno",
-  "decimo",
-  "decimo primero",
-  "decimo segundo",
+  "Primero",
+  "Segundo",
+  "Tercero",
+  "Cuarto",
+  "Quinto",
+  "Sexto",
+  "Séptimo",
+  "Octavo",
+  "Noveno",
+  "Décimo",
+  "Décimo primero",
+  "Décimo segundo",
 ];
 
 export const periodoATexto = (periodo) => {
@@ -20,7 +20,7 @@ export const periodoATexto = (periodo) => {
     return ORDINALES[numero - 1];
   }
 
-  return periodo;
+  return periodo ? String(periodo) : "—";
 };
 
 export const formatCreditos = (value) => {
@@ -32,6 +32,75 @@ export const formatCreditos = (value) => {
     maximumFractionDigits: 3,
   }).format(numero);
 };
+
+const CALIFICACION_APROBATORIA = 70;
+
+const OPORTUNIDADES = {
+  2: "2ª oportunidad",
+  3: "3ª oportunidad",
+  4: "4ª oportunidad",
+};
+
+// Observaciones claras en lugar de abreviaturas. "tono" define el color.
+export const OBSERVACIONES = {
+  PENDIENTE: { texto: "Pendiente", tono: "neutral" },
+  EN_CURSO: { texto: "En curso", tono: "neutral" },
+  NO_ACREDITADA: { texto: "No acreditada", tono: "error" },
+  EQUIVALENCIA: { texto: "Equivalencia", tono: "neutral" },
+  APROBADO: { texto: "Acreditada", tono: "ok" },
+  REPROBADO: { texto: "No acreditada", tono: "error" },
+  NP: { texto: "No presentó", tono: "error" },
+};
+
+const SIN_OBSERVACION = { texto: "", tono: "neutral" };
+
+const formatCalificacion = (value) =>
+  value === null || value === undefined || value === "" ? "" : value;
+
+const formatFecha = (value) => {
+  if (!value) return "";
+
+  const [anio, mes, dia] = String(value).split("-");
+
+  return anio && mes && dia ? `${dia}/${mes}/${anio}` : String(value);
+};
+
+const aproboExtraordinario = (materia) =>
+  materia?.extraordinario?.estatus === "APROBADO";
+
+export const getExtraordinariosPorMateria = (datos) => {
+  const porMateria = new Map();
+
+  (Array.isArray(datos?.extraordinarios) ? datos.extraordinarios : []).forEach(
+    (extra) => {
+      const lista = porMateria.get(extra.id_materia) || [];
+      lista.push(extra);
+      porMateria.set(extra.id_materia, lista);
+    },
+  );
+
+  porMateria.forEach((lista) =>
+    lista.sort((a, b) => Number(a.intento || 0) - Number(b.intento || 0)),
+  );
+
+  return porMateria;
+};
+
+const filaExtraordinario = (base, extra, orden) => ({
+  ...base,
+  orden,
+  esExtraordinario: true,
+  ciclo: "Extraordinario",
+  cicloDetalle: [
+    OPORTUNIDADES[extra.intento] ||
+      (extra.intento ? `${extra.intento}ª oportunidad` : ""),
+    formatFecha(extra.fecha_examen),
+  ].filter(Boolean),
+  calificacion:
+    extra.estatus === "NP" ? "NP" : formatCalificacion(extra.calificacion),
+  calificacionReprobada: extra.estatus !== "APROBADO",
+  observacion: OBSERVACIONES[extra.estatus] || SIN_OBSERVACION,
+});
 
 export const getRvoeCarrera = (datos) => datos?.rvoe || "";
 
@@ -69,7 +138,7 @@ export const getCertificado = (datos, historial) => {
 
   const aprobadas = new Map();
   todasMaterias.forEach((m) => {
-    if (Number(m.calificacion_final) >= 70) {
+    if (Number(m.calificacion_final) >= CALIFICACION_APROBATORIA || aproboExtraordinario(m)) {
       aprobadas.set(m.id_materia ?? m.asignatura, m);
     }
   });
@@ -77,6 +146,11 @@ export const getCertificado = (datos, historial) => {
     (suma, m) => suma + (Number(m.creditos) || 0),
     0,
   );
+  // Lo que le falta al alumno para completar los creditos de la carrera.
+  const creditosFaltantes = Math.max(0, totalCreditos - creditosCursados);
+  // Si ya no le falta nada, el documento es un certificado total.
+  const carreraConcluida = totalCreditos > 0 && creditosFaltantes < 0.005;
+
   const promedio = materiasCursadas.length
     ? materiasCursadas.reduce(
         (suma, materia) => suma + (Number(materia.calificacion_final) || 0),
@@ -89,11 +163,15 @@ export const getCertificado = (datos, historial) => {
     claveLicenciatura: getRvoeCarrera(datos),
     asignaturasCursadas: materiasCursadas.length,
     creditosCursados: formatCreditos(creditosCursados),
+    creditosFaltantes: formatCreditos(creditosFaltantes),
+    carreraConcluida,
     totalAsignaturas: Number(datos.total_asignaturas_plan) || todasMaterias.length,
     totalCreditos: formatCreditos(totalCreditos),
     promedioGeneral: materiasCursadas.length ? promedio.toFixed(2) : "",
     folioSep: "-",
-    documento: "Certificado Parcial de Estudios",
+    documento: carreraConcluida
+      ? "Certificado Total de Estudios"
+      : "Certificado Parcial de Estudios",
     tipoPlan: "Cuatrimestral",
     modalidad: "Escolarizada",
     fechaExpedicion: new Date().toLocaleDateString("es-MX", {
@@ -104,7 +182,7 @@ export const getCertificado = (datos, historial) => {
   };
 };
 
-export const getGruposCuatrimestre = (historial) => {
+export const getGruposCuatrimestre = (historial, extrasPorMateria = new Map()) => {
   const grupos = new Map();
 
   historial.forEach((cuatrimestre) => {
@@ -120,19 +198,44 @@ export const getGruposCuatrimestre = (historial) => {
     }
 
     (cuatrimestre.materias || []).forEach((materia) => {
-      grupos.get(key).filas.push({
+      const pendiente = materia.tipo_acreditacion === "PENDIENTE";
+      const extras = extrasPorMateria.get(materia.id_materia) || [];
+      const reprobada =
+        materia.calificacion_final !== null &&
+        materia.calificacion_final !== undefined &&
+        Number(materia.calificacion_final) < CALIFICACION_APROBATORIA;
+
+      let observacion = SIN_OBSERVACION;
+      if (pendiente) observacion = OBSERVACIONES.PENDIENTE;
+      else if (
+        materia.calificacion_final === null ||
+        materia.calificacion_final === undefined
+      )
+        observacion = OBSERVACIONES.EN_CURSO;
+      else if (reprobada) observacion = OBSERVACIONES.NO_ACREDITADA;
+      else if (materia.tipo_acreditacion === "EQ")
+        observacion = OBSERVACIONES.EQUIVALENCIA;
+
+      const fila = {
         periodoNum,
         periodo: periodoATexto(periodoNum),
-        ciclo: cuatrimestre.periodo_escolar,
+        ciclo: cuatrimestre.periodo_escolar || "—",
+        cicloDetalle: [],
         asignatura: materia.asignatura,
         creditos: materia.creditos,
-        calificacion:
-          materia.calificacion_final === null ||
-          materia.calificacion_final === undefined
-            ? ""
-            : materia.calificacion_final,
-        observacion:
-          materia.tipo_acreditacion === "PENDIENTE" ? "PEND." : "",
+        calificacion: formatCalificacion(materia.calificacion_final),
+        calificacionReprobada: reprobada,
+        observacion,
+        pendiente,
+        orden: 0,
+        esExtraordinario: false,
+      };
+
+      grupos.get(key).filas.push(fila);
+
+      // Cada extraordinario va justo debajo de su materia.
+      extras.forEach((extra, index) => {
+        grupos.get(key).filas.push(filaExtraordinario(fila, extra, index + 1));
       });
     });
   });
@@ -141,12 +244,12 @@ export const getGruposCuatrimestre = (historial) => {
     .map((grupo) => ({
       ...grupo,
       filas: grupo.filas.sort((a, b) => {
-        const aPendiente = a.observacion === "PEND.";
-        const bPendiente = b.observacion === "PEND.";
+        if (a.pendiente !== b.pendiente) return a.pendiente ? 1 : -1;
 
-        if (aPendiente !== bPendiente) return aPendiente ? 1 : -1;
-
-        return String(a.asignatura).localeCompare(String(b.asignatura));
+        return (
+          String(a.asignatura).localeCompare(String(b.asignatura)) ||
+          a.orden - b.orden
+        );
       }),
     }))
     .sort((a, b) => Number(a.periodoNum) - Number(b.periodoNum));

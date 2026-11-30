@@ -7,6 +7,7 @@ import TodasLasMateriasStyles from "../components/todasLasMaterias/TodasLasMater
 import {
   getAlumno,
   getCertificado,
+  getExtraordinariosPorMateria,
   getGruposCuatrimestre,
   getHistorial,
 } from "../components/todasLasMaterias/todasLasMateriasUtils";
@@ -137,9 +138,13 @@ export default function TodasLasMaterias() {
     () => getCertificado(datos, historial),
     [datos, historial],
   );
+  const extrasPorMateria = useMemo(
+    () => getExtraordinariosPorMateria(datos),
+    [datos],
+  );
   const gruposCuatrimestre = useMemo(
-    () => getGruposCuatrimestre(historial),
-    [historial],
+    () => getGruposCuatrimestre(historial, extrasPorMateria),
+    [historial, extrasPorMateria],
   );
 
   return (

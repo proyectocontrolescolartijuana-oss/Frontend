@@ -13,6 +13,7 @@ import {
   obtenerMonitoreoCalificacionesPeriodoActual,
 } from "../services/calificacionesService";
 import { nombreAlumnoApellidosPrimero } from "../utils/nombres";
+import PlazosCaptura from "../components/calificaciones/PlazosCaptura";
 
 const obtenerMensajeError = (error) => {
   const detail = error.response?.data?.detail;
@@ -274,6 +275,8 @@ export default function MonitoreoCalificacionesPage() {
           {mensaje}
         </div>
       )}
+
+      <PlazosCaptura />
 
       {data && (
         <>
