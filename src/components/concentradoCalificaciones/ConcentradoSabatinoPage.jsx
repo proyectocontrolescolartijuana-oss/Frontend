@@ -1,9 +1,6 @@
 import { formatStudentNameLastNamesFirst } from "./concentradoCalificacionesUtils";
 
 // Formato del concentrado para modalidades con una sola evaluacion (sabatina).
-// Reproduce el formato impreso de la escuela: calificaciones y asistencias van
-// lado a lado, y la calificacion final se repite como "Promedio".
-// Tamanos de letra y filas alineados con ConcentradoCalificacionesStyles.
 
 const formatCalificacion = (valor) => {
   if (valor === null || valor === undefined || valor === "") return "";

@@ -1472,6 +1472,24 @@ export default function AsistenciaPage() {
             </section>
 
             <table className="asistencia-pdf-table">
+              {/* table-layout: fixed solo respeta los anchos de <col>; sin
+                  esto CPF y CPFL quedaban del mismo ancho que una celda de
+                  asistencia y el texto se cortaba. */}
+              <colgroup>
+                <col style={{ width: "0.28in" }} />
+                <col style={{ width: "1.7in" }} />
+                {pdfAttendanceColumns.map((fecha) => (
+                  <col key={`col-asistencia-${fecha}`} />
+                ))}
+                {pdfActividades.map((_, index) => (
+                  <col key={`col-actividad-${index + 1}`} />
+                ))}
+                {PDF_CLAVES_CRITERIOS.map((clave) => (
+                  <col key={`col-${clave}`} />
+                ))}
+                <col style={{ width: "0.42in" }} />
+                <col style={{ width: "1.05in" }} />
+              </colgroup>
               <thead>
                 <tr>
                   <th rowSpan="3" className="asistencia-pdf-no">
@@ -1604,6 +1622,8 @@ export default function AsistenciaPage() {
                     <td
                       style={{
                         textAlign: "center",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
                         color: reprobado ? "#c00000" : undefined,
                       }}
                     >
