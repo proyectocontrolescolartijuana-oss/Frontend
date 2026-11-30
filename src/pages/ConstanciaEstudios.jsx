@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileText, ImagePlus, X } from "lucide-react";
+import { Download, FileText, FileDown, ImagePlus, X } from "lucide-react";
 import logoUnifront from "../assets/UnifrontLogoAzul.png";
 import { obtenerAlumnosDetalle } from "../services/usuariosService";
+import { descargarBlob, generarConstanciaWord } from "../utils/constanciaWord";
 
 /* ========================================================================
  * Datos fijos (no se editan desde el formulario)
@@ -140,6 +141,105 @@ const crearNombreArchivo = ({ matricula, nombreAlumno }) =>
   ]
     .filter(Boolean)
     .join("_");
+
+/* ========================================================================
+ * Exportación a Word
+ * ====================================================================== */
+
+// Arma los textos de la constancia con la misma lógica de la vista previa.
+const construirDatosWord = (form) => {
+  const textos = TEXTOS_POR_SEXO[form.sexo];
+  const plan = form.planEstudios
+    ? ` con el plan de estudios ${form.planEstudios}`
+    : "";
+
+  return {
+    conFoto: form.formato === "con_foto",
+    titulo: crearNombreArchivo(form),
+    encabezado: [
+      INSTITUCION.nombre,
+      INSTITUCION.direccion,
+      `TELS. ${TELEFONOS.toUpperCase()}`,
+      INSTITUCION.claveIncorporacion,
+      INSTITUCION.rvoe,
+    ],
+    departamento: form.departamento,
+    asunto: form.asunto,
+    introduccion: `Por medio de la presente, se hace constar de acuerdo con los documentos que obran en el archivo general del plantel, ${textos.alumno}:`,
+    alumno: conPlaceholder(
+      form.nombreAlumno,
+      "[NOMBRE COMPLETO DEL ALUMNO]",
+    ).toUpperCase(),
+    descripcion: [
+      { texto: "es estudiante de esta institución, con matrícula " },
+      { texto: conPlaceholder(form.matricula, "[MATRÍCULA]"), negrita: true },
+      { texto: `, y se encuentra ${textos.inscrito} en el nivel ` },
+      {
+        texto: conPlaceholder(form.gradoEscolar, "[GRADO ESCOLAR]"),
+        negrita: true,
+      },
+      { texto: " correspondiente al periodo " },
+      { texto: conPlaceholder(form.periodoEscolar, "[PERIODO]"), negrita: true },
+      { texto: ", en la carrera de " },
+      {
+        texto: conPlaceholder(form.carrera, "[CARRERA]").toUpperCase(),
+        negrita: true,
+      },
+      {
+        texto: `${plan}. Asimismo, se hace constar que ${textos.alumno} cursa su periodo escolar en un horario de ${HORARIO}, y cuenta con periodos vacacionales establecidos ${PERIODO_VACACIONAL}.`,
+      },
+    ],
+    cierre: `Se extiende la presente constancia a petición ${textos.peticion} y para los usos legales a que haya lugar, en la ciudad de ${form.ciudad}, ${form.estado}, al día ${formatDate(form.fechaEmision)}.`,
+    director: form.director,
+    cargoDirector: form.cargoDirector,
+    contacto: [
+      CAMPUS.nombre,
+      `Tel. ${TELEFONOS}`,
+      CAMPUS.correo,
+      INSTITUCION.direccion,
+      CAMPUS.ubicacion,
+    ],
+    copias: ["C.c.p. Archivo alumno", "C.c.p. Minutario."],
+    sitioWeb: CAMPUS.sitioWeb,
+  };
+};
+
+const leerBytes = async (url) => {
+  const respuesta = await fetch(url);
+
+  if (!respuesta.ok) throw new Error("No se pudo leer la imagen.");
+
+  return new Uint8Array(await respuesta.arrayBuffer());
+};
+
+// Recorta la foto a 2.5 x 3 cm (igual que object-fit: cover) y la convierte a PNG,
+// para que Word la muestre igual que la vista previa sin importar el formato original.
+const prepararFoto = async (url) => {
+  const imagen = new Image();
+
+  imagen.src = url;
+  await imagen.decode();
+
+  const ANCHO = 500;
+  const ALTO = 600;
+  const lienzo = document.createElement("canvas");
+
+  lienzo.width = ANCHO;
+  lienzo.height = ALTO;
+
+  const escala = Math.max(ANCHO / imagen.naturalWidth, ALTO / imagen.naturalHeight);
+  const w = imagen.naturalWidth * escala;
+  const h = imagen.naturalHeight * escala;
+  const contexto = lienzo.getContext("2d");
+
+  contexto.fillStyle = "#fff";
+  contexto.fillRect(0, 0, ANCHO, ALTO);
+  contexto.drawImage(imagen, (ANCHO - w) / 2, (ALTO - h) / 2, w, h);
+
+  const blob = await new Promise((resolve) => lienzo.toBlob(resolve, "image/png"));
+
+  return new Uint8Array(await blob.arrayBuffer());
+};
 
 /* ========================================================================
  * Estilos del documento (prefijo cd- para evitar choques con otros estilos)
@@ -846,6 +946,8 @@ export default function ConstanciaEstudios() {
   const [errorAlumnos, setErrorAlumnos] = useState("");
   const [foto, setFoto] = useState(null); // { url, nombre } | null
   const fotoUrlRef = useRef(null);
+  const [exportandoWord, setExportandoWord] = useState(false);
+  const [errorWord, setErrorWord] = useState("");
 
   useEffect(() => {
     let activo = true;
@@ -937,6 +1039,30 @@ export default function ConstanciaEstudios() {
     }, 500);
   };
 
+  const handleExportarWord = async () => {
+    setErrorWord("");
+    setExportandoWord(true);
+
+    try {
+      const datos = construirDatosWord(form);
+
+      datos.logoBytes = await leerBytes(logoUnifront);
+
+      if (datos.conFoto && foto?.url) {
+        datos.fotoBytes = await prepararFoto(foto.url);
+      }
+
+      const blob = await generarConstanciaWord(datos);
+
+      descargarBlob(blob, `${crearNombreArchivo(form)}.docx`);
+    } catch (exportError) {
+      console.error(exportError);
+      setErrorWord("No se pudo generar el archivo de Word.");
+    } finally {
+      setExportandoWord(false);
+    }
+  };
+
   // Props comunes de cada campo controlado
   const campo = (name) => ({ name, value: form[name], onChange: handleChange });
 
@@ -963,15 +1089,36 @@ export default function ConstanciaEstudios() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleImprimir}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
-        >
-          <Download size={18} />
-          Imprimir / Guardar PDF
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <button
+            type="button"
+            onClick={handleExportarWord}
+            disabled={exportandoWord}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-600 bg-white px-5 py-3 text-sm font-semibold text-blue-700 shadow-sm transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <FileDown size={18} />
+            {exportandoWord ? "Generando Word..." : "Exportar a Word"}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleImprimir}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+          >
+            <Download size={18} />
+            Imprimir / Guardar PDF
+          </button>
+        </div>
       </div>
+
+      {errorWord && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700"
+        >
+          {errorWord}
+        </div>
+      )}
 
       <div className="h-px w-full bg-slate-200" />
 
